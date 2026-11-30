@@ -1,0 +1,97 @@
+diff --git a/hdl/cfg/ports_Z20.xdc b/hdl/cfg/ports_Z20.xdc
+index 44a9a6e..83b62ed 100644
+--- a/hdl/cfg/ports_Z20.xdc
++++ b/hdl/cfg/ports_Z20.xdc
+@@ -157,26 +157,29 @@ set_property DRIVE 4 [get_ports {exp_n_tri_io[*]}]
+ set_property PULLTYPE PULLUP [get_ports {exp_p_tri_io[*]}]
+ set_property PULLTYPE PULLUP [get_ports {exp_n_tri_io[*]}]
+ 
++# CAIPI build: the P row is a 6-bit output bus that skips DIO2_P (now an
++# input) and DIO6_P (SPI data in); see block_design.tcl for the meaning.
+ set_property PACKAGE_PIN G17 [get_ports {exp_p_tri_io[0]}]
+-set_property PACKAGE_PIN G18 [get_ports {exp_n_tri_io[0]}]
+ set_property PACKAGE_PIN H16 [get_ports {exp_p_tri_io[1]}]
++set_property PACKAGE_PIN K17 [get_ports {exp_p_tri_io[2]}]
++set_property PACKAGE_PIN L14 [get_ports {exp_p_tri_io[3]}]
++set_property PACKAGE_PIN L16 [get_ports {exp_p_tri_io[4]}]
++set_property PACKAGE_PIN M14 [get_ports {exp_p_tri_io[5]}]
++
++set_property PACKAGE_PIN G18 [get_ports {exp_n_tri_io[0]}]
+ set_property PACKAGE_PIN H17 [get_ports {exp_n_tri_io[1]}]
+-set_property PACKAGE_PIN J18 [get_ports {exp_p_tri_io[2]}]
+ set_property PACKAGE_PIN H18 [get_ports {exp_n_tri_io[2]}]
+-set_property PACKAGE_PIN K17 [get_ports {exp_p_tri_io[3]}]
+ set_property PACKAGE_PIN K18 [get_ports {exp_n_tri_io[3]}]
+-set_property PACKAGE_PIN L14 [get_ports {exp_p_tri_io[4]}]
+ set_property PACKAGE_PIN L15 [get_ports {exp_n_tri_io[4]}]
+-set_property PACKAGE_PIN L16 [get_ports {exp_p_tri_io[5]}]
+ set_property PACKAGE_PIN L17 [get_ports {exp_n_tri_io[5]}]
+-# set_property PACKAGE_PIN K16 [get_ports {exp_p_tri_io[6]}]
+ set_property PACKAGE_PIN J16 [get_ports {exp_n_tri_io[6]}]
+ set_property PACKAGE_PIN M15 [get_ports {exp_n_tri_io[7]}]
+ 
+-# actually exp_pi_tri_io[6] is pin [7] on the pinout; wrote it as [6]
+-# to keep the bus intact with the true exp_p_tri_io[6] pin used as an
+-# input
+-set_property PACKAGE_PIN M14 [get_ports {exp_p_tri_io[6]}]
++# Gradient amplifier ~FAULT input, DIO2_P (active low). Pull-up: with no
++# cable plugged in it reads "no fault" (the amps are unplugged then too).
++set_property IOSTANDARD LVCMOS33 [get_ports grad_fault_n_i]
++set_property PULLTYPE PULLUP [get_ports grad_fault_n_i]
++set_property PACKAGE_PIN J18 [get_ports grad_fault_n_i]
+ 
+ # GPA-FHDO ADC input
+ set_property IOSTANDARD LVCMOS33 [get_ports exp_p_tri_io_i]
+diff --git a/hdl/projects/marcos_fpga/block_design.tcl b/hdl/projects/marcos_fpga/block_design.tcl
+index 5ed003e..0d9371e 100644
+--- a/hdl/projects/marcos_fpga/block_design.tcl
++++ b/hdl/projects/marcos_fpga/block_design.tcl
+@@ -176,18 +176,35 @@ delete_bd_objs [get_bd_ports exp_p_tri_io]
+ delete_bd_objs [get_bd_ports exp_n_tri_io]
+ 
+ # Create output port for the SPI stuff
+-create_bd_port -dir O -from 7 -to 0 exp_p_tri_io
++create_bd_port -dir O -from 5 -to 0 exp_p_tri_io
+ create_bd_port -dir O -from 7 -to 0 exp_n_tri_io
+ create_bd_port -dir I -type data exp_p_tri_io_i
+ 
++# CAIPI GPA baseboard pin map (P row of E1). exp_p_tri_io[k] -> pin:
++#   [0] DIO0_P  held at 0 V (not used)
++#   [1] DIO1_P  ~SHDN gradient amps (marga grad_shdn_n_o; client key 'grad_en')
++#   [2] DIO3_P  GPA-FHDO/CAIPI SPI clock
++#   [3] DIO4_P  SPI chip select
++#   [4] DIO5_P  SPI data out
++#   [5] DIO7_P  RX gate
++# Inputs: DIO2_P ~FAULT (grad_fault_n_i), DIO6_P SPI data in (exp_p_tri_io_i)
++cell xilinx.com:ip:xlconstant pio_zero {
++    CONST_VAL 0
++}
+ cell xilinx.com:ip:xlconcat:2.1 pio_concat_0 {
+     NUM_PORTS 6
+ } {
+-	In3 marga/fhdo_clk_o
+-	In4 marga/fhdo_ssn_o
+-	In5 marga/fhdo_sdo_o
++	In0 pio_zero/dout
++	In1 marga/grad_shdn_n_o
++	In2 marga/fhdo_clk_o
++	In3 marga/fhdo_ssn_o
++	In4 marga/fhdo_sdo_o
++	In5 marga/rx_gate_o
+ }
+ 
++create_bd_port -dir I -type data grad_fault_n_i
++connect_bd_net [get_bd_ports grad_fault_n_i] [get_bd_pins marga/grad_fault_n_i]
++
+ cell xilinx.com:ip:xlconcat:2.1 nio_concat_0 {
+     NUM_PORTS 2
+ }
+@@ -199,7 +216,7 @@ create_bd_port -dir O -type data trig_o
+ 
+ # connect to pins
+ connect_bd_net [get_bd_pins exp_p_tri_io_i] [get_bd_pins marga/fhdo_sdi_i]
+-connect_bd_net [get_bd_ports trig_o] [get_bd_pins marga/rx_gate_o]
++connect_bd_net [get_bd_ports trig_o] [get_bd_pins marga/trig_o]
+ connect_bd_net [get_bd_ports trig_i] [get_bd_pins marga/trig_i]
+ connect_bd_net [get_bd_pins exp_n_tri_io] [get_bd_pins nio_concat_0/Dout]
+ connect_bd_net [get_bd_pins exp_p_tri_io] [get_bd_pins pio_concat_0/Dout]

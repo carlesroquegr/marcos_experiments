@@ -1,0 +1,60 @@
+diff --git a/hdl/marga.sv b/hdl/marga.sv
+index fdaada2..51c64e1 100644
+--- a/hdl/marga.sv
++++ b/hdl/marga.sv
+@@ -87,6 +87,10 @@ module marga
+     output 				  trig_o,
+     input 				  trig_i,
+ 
++    // CAIPI gradient amplifiers: enable (active-low ~SHDN) and fault (active-low ~FAULT)
++    output 				  grad_shdn_n_o, // 1 = amplifiers allowed on
++    input 				  grad_fault_n_i, // 0 = amplifier board reports a fault
++
+     // streaming inputs to RX0 FIFO
+     input 				  rx0_axis_tvalid_i,
+     input [63:0] 			  rx0_axis_tdata_i,
+@@ -156,7 +160,7 @@ module marga
+    // 12: TX LO 1 phase increment, MSBs and clear bit
+    // 13: TX LO 2 phase increment, LSBs
+    // 14: TX LO 2 phase increment, MSBs and clear bit
+-   // 15: TX and RX gate control, trigger output, LEDs
++   // 15: TX and RX gate control, trigger output, grad amp enable (bit 3), LEDs
+    // 16: RX configuration: RX0/RX1 rate settings bus valid, CIC reset and demodulation DDS source
+    wire [15:0] 				      fld_data[23:0];
+    wire [23:0] 				      fld_stb;
+@@ -201,8 +205,33 @@ module marga
+    wire 				      ocra1_busy, ocra1_data_lost;
+    wire 				      ocra1_err = ocra1_busy & ocra1_data_valid;
+    wire 				      fhdo_err = fhdo_busy & fhdo_data_valid;
+-   assign fld_status = {14'd0, fhdo_busy, ocra1_busy, fhdo_adc};
+-   assign fld_status_latch = {29'd0, fhdo_err, ocra1_err, ocra1_data_lost};
++   // CAIPI gradient amplifier enable and fault handling.
++   // grad_en is bit 3 of the gates/LEDs buffer (client key 'grad_en').
++   // ~FAULT is synchronised (2 flip-flops) and must stay low for 16 clock
++   // cycles (130 ns) to count, so a single noise spike can't trip it.
++   // A fault switches ~SHDN low at once and keeps it low (latched) until
++   // the fault is gone AND the sequence has set grad_en back to 0.
++   wire 				      grad_en = gates_leds[3];
++   reg [1:0] 				      grad_fault_sync = 2'b11;
++   reg [3:0] 				      grad_fault_cnt = 0;
++   reg 					      grad_fault = 0, grad_fault_latched = 0;
++   always @(posedge clk) begin
++      grad_fault_sync <= {grad_fault_sync[0], grad_fault_n_i};
++      if (grad_fault_sync[1]) begin // input high: no fault
++	 grad_fault_cnt <= 0;
++	 grad_fault <= 0;
++      end else if (grad_fault_cnt == 4'hf) grad_fault <= 1;
++      else grad_fault_cnt <= grad_fault_cnt + 1;
++
++      if (grad_fault) grad_fault_latched <= 1;
++      else if (!grad_en) grad_fault_latched <= 0;
++   end
++   assign grad_shdn_n_o = grad_en & !grad_fault & !grad_fault_latched;
++
++   // status bit 31: fault present now, bit 30: shutdown latched by a fault
++   assign fld_status = {grad_fault, grad_fault_latched, 12'd0, fhdo_busy, ocra1_busy, fhdo_adc};
++   // latched status bit 3: a fault happened since the last read
++   assign fld_status_latch = {28'd0, grad_fault, fhdo_err, ocra1_err, ocra1_data_lost};
+ 
+    // RX control lines
+    wire [1:0] rx0_dds_source = rx_ctrl[1:0], rx1_dds_source = rx_ctrl[3:2];

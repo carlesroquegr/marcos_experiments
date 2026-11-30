@@ -1,0 +1,37 @@
+diff --git a/src/hardware.cpp b/src/hardware.cpp
+index 03fe92a..1203ae0 100644
+--- a/src/hardware.cpp
++++ b/src/hardware.cpp
+@@ -245,7 +245,7 @@ int hardware::run_request(server_action &sa) {
+ 		uint32_t buf_full = 0, buf_err = 0;
+ 
+ 		// monitor gradient issues
+-		bool ocra1_data_lost = false, ocra1_err = false, fhdo_err = false;
++		bool ocra1_data_lost = false, ocra1_err = false, fhdo_err = false, grad_fault = false;
+ 
+ 		// RX data
+ 		std::vector<uint32_t> rx0_i, rx0_q, rx1_i, rx1_q;
+@@ -354,6 +354,7 @@ int hardware::run_request(server_action &sa) {
+ 				ocra1_data_lost = ocra1_data_lost | (status_latch & 0x1);
+ 				ocra1_err = ocra1_err | (status_latch & 0x2);
+ 				fhdo_err = fhdo_err | (status_latch & 0x4);
++				grad_fault = grad_fault | (status_latch & 0x8);
+ 			}
+ 
+ 			if (state == MAR_STATE_HALT) {
+@@ -379,6 +380,7 @@ int hardware::run_request(server_action &sa) {
+ 		ocra1_data_lost = ocra1_data_lost | (status_latch & 0x1);
+ 		ocra1_err = ocra1_err | (status_latch & 0x2);
+ 		fhdo_err = fhdo_err | (status_latch & 0x4);
++		grad_fault = grad_fault | (status_latch & 0x8);
+ 
+ 		// post-mortem reporting
+ 		if (mem_buffer_underrun) {
+@@ -411,6 +413,7 @@ int hardware::run_request(server_action &sa) {
+ 		if (ocra1_data_lost) sa.add_warning("ocra1 data was lost (overwritten before being sent)");
+ 		if (ocra1_err) sa.add_error("ocra1 gradient error; possibly missing samples");
+ 		if (fhdo_err) sa.add_error("gpa-fhdo gradient error; possibly missing samples");
++		if (grad_fault) sa.add_error("gradient amplifier ~FAULT was active during the sequence; amplifiers were shut down");
+ 
+ 		// readout of any final data remaining at the end
+ 		unsigned read_tries = 0;

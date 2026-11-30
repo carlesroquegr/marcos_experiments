@@ -1,0 +1,56 @@
+diff --git a/experiment.py b/experiment.py
+index c8608e1..0cf54a8 100644
+--- a/experiment.py
++++ b/experiment.py
+@@ -216,7 +216,7 @@ class Experiment:
+             elif key in ['rx0_rate', 'rx1_rate']:
+                 keybin = key,
+                 valbin = vals.astype(np.uint16),
+-            elif key in ['rx0_rate_valid', 'rx1_rate_valid', 'rx0_rst_n', 'rx1_rst_n', 'rx0_en', 'rx1_en', 'tx_gate', 'rx_gate', 'trig_out']:
++            elif key in ['rx0_rate_valid', 'rx1_rate_valid', 'rx0_rst_n', 'rx1_rst_n', 'rx0_en', 'rx1_en', 'tx_gate', 'rx_gate', 'trig_out', 'grad_en']:
+                 keybin = key,
+                 # binary-valued data
+                 valbin = vals.astype(np.int32),
+@@ -376,7 +376,7 @@ class Experiment:
+                 continue
+ 
+         # Convert digital outputs
+-        for iol in ['tx_gate', 'rx_gate', 'trig_out', 'leds']:
++        for iol in ['tx_gate', 'rx_gate', 'trig_out', 'grad_en', 'leds']:
+             try:
+                 t_bin, io = intd[iol]
+                 t, io = convert_t(t_bin, io)
+@@ -420,7 +420,7 @@ class Experiment:
+                 continue
+ 
+         # Plot digital outputs
+-        for iol in ['tx_gate', 'rx_gate', 'trig_out', 'leds']:
++        for iol in ['tx_gate', 'rx_gate', 'trig_out', 'grad_en', 'leds']:
+             try:
+                 ios.step(*fd[iol], where='post', label=iol)
+             except KeyError:
+diff --git a/marcompile.py b/marcompile.py
+index 2e3a4e7..0cf1e92 100644
+--- a/marcompile.py
++++ b/marcompile.py
+@@ -87,6 +87,10 @@ def col2buf(col_idx, value):
+         bit_idx = (col_idx - 31) * 2
+         val = value << bit_idx,
+         mask = 0x0003 << bit_idx,
++    elif col_idx == 33: # CAIPI gradient amplifier enable (FPGA ~SHDN on DIO1_P); needs the CAIPI bitstream
++        buf_idx = 15, # GATES_LEDS
++        val = value << 3,
++        mask = 0x1 << 3,
+ 
+     return np.uint16(buf_idx), np.uint16(val), np.uint16(mask)
+ 
+@@ -153,7 +157,8 @@ def dict2bin(sd, initial_bufs=np.zeros(MARGA_BUFS, dtype=np.uint16), latencies =
+                'rx0_rate_valid', 'rx1_rate_valid', 'rx0_rst_n', 'rx1_rst_n', 'rx0_en', 'rx1_en',
+                'tx_gate', 'rx_gate', 'trig_out', 'leds',
+                'lo0_freq', 'lo1_freq', 'lo2_freq', 'lo0_rst', 'lo1_rst', 'lo2_rst',
+-               'rx0_lo', 'rx1_lo', ] # TODO: these two rows aren't yet in the CSV and thus aren't tested by test_marga_model.py
++               'rx0_lo', 'rx1_lo',
++               'grad_en', ] # TODO: these two rows aren't yet in the CSV and thus aren't tested by test_marga_model.py
+ 
+     changelist = []
+     changelist_grad = []
